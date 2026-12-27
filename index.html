@@ -73,7 +73,7 @@ textarea{width:100%;height:110px;margin:10px 0;padding:10px;border-radius:10px;b
 .row{display:flex;gap:6px;align-items:flex-end}.row.me{justify-content:flex-end}
 .cp{width:34px;height:34px;border-radius:50%;background:var(--in);color:var(--acc);display:grid;place-items:center;flex:none;box-shadow:0 1px 3px #0004}
 .cp svg{width:18px;height:18px}
-.row .msg{align-self:auto;width:min(260px,calc(100vw - 132px));-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.row .msg{align-self:auto;width:auto;max-width:min(260px,calc(100vw - 132px));-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .node{width:34px;height:34px;border-radius:50%;color:#fff;font-size:10px;font-weight:700;display:grid;place-items:center;flex:none;overflow:hidden}
 .msg code{-webkit-user-select:text;user-select:text}
 .veil{position:absolute;inset:0;z-index:8}
@@ -104,6 +104,7 @@ textarea{width:100%;height:110px;margin:10px 0;padding:10px;border-radius:10px;b
 .bgs{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
 .bgs button{width:36px;height:36px;border-radius:50%;box-shadow:inset 0 0 0 1px #8886}
 .bgs [aria-pressed=true]{outline:3px solid var(--acc);outline-offset:2px}
+.msg canvas{max-width:100%}
 #ed>*{flex:none}
 #raw{max-height:34vh;overflow:auto;margin:0 10px 8px;padding:8px 10px;font-size:13px;user-select:text;-webkit-user-select:text}
 @media(max-width:380px){.ib{width:36px;height:36px}.brand{font-size:17px}}
@@ -310,6 +311,18 @@ function show(){
 function toast(m){$('toast').textContent=t(m);$('toast').hidden=false;clearTimeout(timer);timer=setTimeout(()=>$('toast').hidden=true,2600)}
 async function copy(x){try{await navigator.clipboard.writeText(x);toast(linkOn()?'Скопирована ссылка':'Скопирован код, режим ссылки выключен')}catch(e){toast('Не скопировалось. Откройте сырой код в меню сообщения и выделите его')}}
 const hue=s=>[...s].reduce((a,c)=>a*31+c.charCodeAt(0),7)%360,time=ts=>new Date(ts).toLocaleTimeString(cfg.en?'en':'ru',{hour:'2-digit',minute:'2-digit'});
+function savePng(m){
+  // Реальный размер: одна клетка = один пиксель, PNG сохраняет прозрачность
+  const r=read(m.code),S=1,c=el('canvas');c.width=c.height=r.n*S;const x=c.getContext('2d');
+  if(!r.tr){x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height)}
+  r.p.forEach((v,i)=>{if(v){x.fillStyle=hex(v,r.c,r.gr);x.fillRect(i%r.n*S,Math.floor(i/r.n)*S,S,S)}});
+  const d=new Date(),z=n=>String(n).padStart(2,'0'),name='meshpixel-'+d.getFullYear()+z(d.getMonth()+1)+z(d.getDate())+'-'+z(d.getHours())+z(d.getMinutes())+z(d.getSeconds())+'.png';
+  c.toBlob(b=>{
+    if(!b)return toast('Не удалось сохранить');
+    const u=URL.createObjectURL(b),a=el('a');a.href=u;a.download=name;document.body.append(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(u),5000);toast('Сохранено');
+  },'image/png');
+}
 function press(d,m){
   let tm,sx,sy;const stop=()=>clearTimeout(tm);
   d.addEventListener('pointerdown',e=>{sx=e.clientX;sy=e.clientY;tm=setTimeout(()=>ctx(m,sx,sy),480)});
@@ -320,7 +333,7 @@ function press(d,m){
 function bubble(m){
   const r=read(m.code),row=el('div','row'+(m.mine?' me':''));
   if(!m.mine){const a=el('span','node',m.node||'?');a.style.background=m.node?'hsl('+hue(m.node)+' 55% 42%)':'#8a99a6';row.append(a)}
-  const d=el('div','msg'+(m.mine?'':' in')+(r.tr?' tr':'')),c=el('canvas');c.width=c.height=r.n;
+  const d=el('div','msg'+(m.mine?'':' in')+(r.tr?' tr':'')),c=el('canvas');c.width=c.height=r.n;c.style.width=(r.n===36?216:224)+'px';
   const x=c.getContext('2d');if(!r.tr){x.fillStyle='#fff';x.fillRect(0,0,r.n,r.n)}
   r.p.forEach((v,i)=>{if(v){x.fillStyle=hex(v,r.c,r.gr);x.fillRect(i%r.n,Math.floor(i/r.n),1,1)}});d.append(c);
   const host=r.tr?el('div','tail'):d;if(r.tr)d.append(host);if(m.cap)host.append(el('span','txt',m.cap));
@@ -338,7 +351,7 @@ function render(){
 function tabs(){$('tMine').setAttribute('aria-selected',tab==='mine');$('tIn').setAttribute('aria-selected',tab==='in');render()}
 function ctx(m,x,y){
   if(!$('ctxV').hidden)return;const box=$('ctx');box.textContent='';
-  [['Редактировать',()=>editMsg(m),0,'M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3'],['Копировать',()=>copy(wire(m.code,m.cap,m.node)),0,'M9 9h10v11H9zM5 15V4h10'],[m.raw?'Скрыть ссылку (строку)':'Показать ссылку (строку)',()=>{m.raw=!m.raw;store();render()},0,'M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1'],['Удалить',()=>{msgs=msgs.filter(q=>q!==m);store();render()},1,'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13']]
+  [['Редактировать',()=>editMsg(m),0,'M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3'],['Копировать',()=>copy(wire(m.code,m.cap,m.node)),0,'M9 9h10v11H9zM5 15V4h10'],['Сохранить как PNG',()=>savePng(m),0,'M12 3v12M7 10l5 5 5-5M4 21h16'],[m.raw?'Скрыть ссылку (строку)':'Показать ссылку (строку)',()=>{m.raw=!m.raw;store();render()},0,'M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1'],['Удалить',()=>{msgs=msgs.filter(q=>q!==m);store();render()},1,'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13']]
   .forEach(([n,f,bad,pic])=>{const b=el('button',bad?'bad':'');b.innerHTML=ico(pic);b.append(el('span','',t(n)));b.onclick=()=>{$('ctxV').hidden=true;f()};box.append(b)});
   $('ctxV').hidden=false;const a=$('app').getBoundingClientRect();
   box.style.left=Math.max(8,Math.min(x-a.left,a.width-box.offsetWidth-8))+'px';box.style.top=Math.max(8,Math.min(y-a.top,a.height-box.offsetHeight-8))+'px';
@@ -456,7 +469,7 @@ $('file').onchange=()=>{const f=$('file').files[0];if(!f)return;const r=new File
 $('m36').onclick=()=>mode(36);$('m28').onclick=()=>mode(28);
 function setTr(v){tr=v;if(!v&&gray===4)gray=0;$('trn').setAttribute('aria-pressed',v);swatches()}
 $('trn').onclick=()=>{setTr(!tr);draw();show()};
-const D={'Вишнёвый':'Cherry','Белый':'White','Фон чата':'Chat background','По теме':'Theme default','Мята':'Mint','Небо':'Sky','Закат':'Sunset','Лаванда':'Lavender','Светлый':'Light','Океан':'Ocean','Лес':'Forest','Ночь':'Night','Графит':'Graphite','Справка':'Help','Закрыть':'Close','Язык':'Language','Коричневый':'Brown','Скопирована ссылка':'Link copied','Скопирован код, режим ссылки выключен':'Code copied, link mode is off','Адрес для ссылки задаётся в коде приложения (APP_URL).':'The link address is set in the app code (APP_URL).','Ссылки недоступны: адрес приложения не задан':'Links are unavailable: the app address is not set','Созданные':'Created','Полученные':'Received','Принять сообщение':'Receive message','Настройки':'Settings','Очистить вкладку':'Clear tab','Принять':'Receive','Отмена':'Cancel','Сохранить':'Save','Короткое имя ноды отправителя':'Short name of the sender node','Отправлять ссылкой':'Send as a link','Адрес приложения':'App address',
+const D={'Сохранить как PNG':'Save as PNG','Не удалось сохранить':'Could not save','Вишнёвый':'Cherry','Белый':'White','Фон чата':'Chat background','По теме':'Theme default','Мята':'Mint','Небо':'Sky','Закат':'Sunset','Лаванда':'Lavender','Светлый':'Light','Океан':'Ocean','Лес':'Forest','Ночь':'Night','Графит':'Graphite','Справка':'Help','Закрыть':'Close','Язык':'Language','Коричневый':'Brown','Скопирована ссылка':'Link copied','Скопирован код, режим ссылки выключен':'Code copied, link mode is off','Адрес для ссылки задаётся в коде приложения (APP_URL).':'The link address is set in the app code (APP_URL).','Ссылки недоступны: адрес приложения не задан':'Links are unavailable: the app address is not set','Созданные':'Created','Полученные':'Received','Принять сообщение':'Receive message','Настройки':'Settings','Очистить вкладку':'Clear tab','Принять':'Receive','Отмена':'Cancel','Сохранить':'Save','Короткое имя ноды отправителя':'Short name of the sender node','Отправлять ссылкой':'Send as a link','Адрес приложения':'App address',
 'Ссылка работает, только если файлы приложения лежат на вашем сайте. В адресе на claude.ai параметры не передаются.':'Links work only if the app files are hosted on your own site. Parameters are not passed on a claude.ai address.',
 '36×36 ч/б':'36×36 two-tone','28×28 с цветом':'28×28 with color','Основной цвет':'Base color','Второй цвет':'Second color','Чёрный':'Black','Серый':'Gray',
 'Вставьте код или ссылку из Meshtastic':'Paste a code or link from Meshtastic','Добавить подпись…':'Add a caption…','Показывать ссылки (строки)':'Show links (strings)','Скрывать ссылки (строки)':'Hide links (strings)',

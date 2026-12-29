@@ -402,6 +402,38 @@ function mode(n){
   $('m36').setAttribute('aria-pressed',n===36);$('m28').setAttribute('aria-pressed',n===28);swatches();draw();show();
 }
 function importImage(img){
+  // Размер картинки совпадает с полем: один пиксель = одна клетка, без обрезки и масштабирования
+  if(img.width===N&&img.height===N){
+    const c=el('canvas');c.width=c.height=N;const x=c.getContext('2d');
+    x.imageSmoothingEnabled=false;x.drawImage(img,0,0,N,N);
+    const d=x.getImageData(0,0,N,N).data,cells=[];
+    const rgb=h=>{if(h.length===4)h=h.replace(/\w/g,'$&$&');return [1,3,5].map(i=>parseInt(h.substr(i,2),16))};
+    const dist=(u,w)=>(u[0]-w[0])**2+(u[1]-w[1])**2+(u[2]-w[2])**2;
+    // null = прозрачный пиксель, 0 = белый, массив = цветной
+    for(let i=0;i<d.length;i+=4){
+      const r=d[i],g2=d[i+1],b=d[i+2];
+      if(d[i+3]<128)cells.push(null);
+      else if(.3*r+.59*g2+.11*b>215&&Math.max(r,g2,b)-Math.min(r,g2,b)<40)cells.push(0);
+      else cells.push([r,g2,b]);
+    }
+    // Подбор основного и второго цвета с наименьшим отклонением от картинки
+    const solid=cells.filter(Array.isArray),B=BASE.slice(0,4).map(rgb),A=N===28?P.map(rgb):[];
+    let min=Infinity,bb=0,ba=col;
+    for(let b=0;b<B.length;b++)for(const a of (N===28?[col,...A.keys()]:[col])){
+      let s=0;for(const v of solid){const q=dist(v,B[b]);s+=A[a]?Math.min(q,dist(v,A[a])):q}
+      if(s<min){min=s;bb=b;ba=a}
+    }
+    save();
+    px=cells.map(v=>!v?0:A[ba]&&dist(v,A[ba])<dist(v,B[bb])?2:1);
+    gray=bb;col=ba;
+    // Белый рисунок на прозрачном фоне: белые пиксели становятся основным цветом
+    if(cells.includes(null)&&cells.includes(0)&&!px.includes(1)){
+      px=px.map((v,i)=>cells[i]===0?1:v);gray=4;setTr(true);
+    }
+    pen=1;tool(1);swatches();draw();show();
+    return;
+  }
+
   // Обрезка по содержимому, вписывание в поле, затем разбор каждой клетки по блоку K×K
   const K=6,W=N*K,KK=K*K,sc=Math.min(1,1024/Math.max(img.width,img.height)),sw=Math.max(1,Math.round(img.width*sc)),sh=Math.max(1,Math.round(img.height*sc));
   const a=el('canvas');a.width=sw;a.height=sh;const ax=a.getContext('2d');ax.fillStyle='#fff';ax.fillRect(0,0,sw,sh);ax.drawImage(img,0,0,sw,sh);
